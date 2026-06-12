@@ -1,0 +1,101 @@
+name: youtesteub Auto Publish
+
+on:
+  schedule:
+    # الفيديو الأول: يعمل حوالي الساعة 1:15 ظهراً بتوقيت مكة (10:15 صباحاً UTC)
+    - cron: '15 04 * * *'
+    # الفيديو الثاني: يعمل حوالي الساعة 8:45 مساءً بتوقيت مكة (5:45 مساءً UTC)
+    - cron: '45 17 * * *'
+  workflow_dispatch:
+    inputs:
+      niche:
+        description: 'Video niche (Keep in English for Pixabay)'
+        required: false
+        default: 'The sciences that defy expectations'
+      language:
+        description: 'Language of the video'
+        required: false
+        default: 'English'
+      voice:
+        description: 'TTS voice name (edge-tts)'
+        required: false
+        default: 'en-US-GuyNeural'
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg imagemagick libjpeg-dev zlib1g-dev
+
+      - name: Fix ImageMagick Security Policy
+        run: |
+          sudo sed -i 's/rights="none"/rights="read|write"/g' /etc/ImageMagick-6/policy.xml || true
+          sudo sed -i 's/rights="none"/rights="read|write"/g' /etc/ImageMagick-7/policy.xml || true
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          if [ -f requirements.txt ]; then python -m pip install -r requirements.txt; fi
+          python -m pip uninstall -y Pillow
+          python -m pip install "Pillow==9.5.0"
+          python -m pip install "moviepy==1.0.3" --force-reinstall
+
+      - name: Configure Credentials and Settings
+        env:
+          YOUTUBE_CLIENT_SECRETS: ${{ secrets.YOUTUBE_CLIENT_SECRETS }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+          # نستخدم المدخلات اليدوية إذا وجدت، وإلا نعتمد القيم الافتراضية للتشغيل التلقائي
+          YOUTUBE_NICHE: ${{ github.event.inputs.niche || 'The sciences that defy expectations' }}
+          YOUTUBE_LANGUAGE: ${{ github.event.inputs.language || 'English' }}
+          YOUTUBE_VOICE: ${{ github.event.inputs.voice || 'en-US-GuyNeural' }}
+        run: |
+          echo "$YOUTUBE_CLIENT_SECRETS" > client_secrets.json
+          echo "$YOUTUBE_TOKEN" > token.json
+          
+          python -c "
+          import os, json
+          os.makedirs('.mp', exist_ok=True)
+          with open('.mp/youtube.json', 'w') as f:
+              json.dump({
+                  'accounts': [{
+                      'id': 'cloud_youtube_account',
+                      'nickname': 'Cloud YouTube Shorts',
+                      'firefox_profile': '',
+                      'niche': os.environ.get('YOUTUBE_NICHE'),
+                      'language': os.environ.get('YOUTUBE_LANGUAGE'),
+                      'videos': []
+                  }]
+              }, f)
+              
+          config = {
+              'verbose': True,
+              'firefox_profile': '',
+              'headless': True,
+              'threads': 2,
+              'tts_voice': os.environ.get('YOUTUBE_VOICE'),
+              'font': 'bold_font.ttf',
+              'imagemagick_path': '/usr/bin/convert',
+              'script_sentence_length': 4
+          }
+          with open('config.json', 'w') as f:
+              json.dump(config, f)
+          "
+
+      - name: Run Video Generation & Upload
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: |
+          python src/cron.py youtube cloud_youtube_account llama-3.3-70b-versatile
