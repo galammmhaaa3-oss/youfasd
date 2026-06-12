@@ -3,15 +3,15 @@ name: youtesteub Auto Publish
 on:
   schedule:
     # الفيديو الأول: يعمل حوالي الساعة 1:15 ظهراً بتوقيت مكة (10:15 صباحاً UTC)
-    - cron: '15 04 * * *'
+    - cron: '15 09 * * *'
     # الفيديو الثاني: يعمل حوالي الساعة 8:45 مساءً بتوقيت مكة (5:45 مساءً UTC)
-    - cron: '45 17 * * *'
+    - cron: '45 23 * * *'
   workflow_dispatch:
     inputs:
       niche:
         description: 'Video niche (Keep in English for Pixabay)'
         required: false
-        default: 'The sciences that defy expectations'
+        default: 'Facts'
       language:
         description: 'Language of the video'
         required: false
@@ -57,7 +57,7 @@ jobs:
           YOUTUBE_CLIENT_SECRETS: ${{ secrets.YOUTUBE_CLIENT_SECRETS }}
           YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
           # نستخدم المدخلات اليدوية إذا وجدت، وإلا نعتمد القيم الافتراضية للتشغيل التلقائي
-          YOUTUBE_NICHE: ${{ github.event.inputs.niche || 'The sciences that defy expectations' }}
+          YOUTUBE_NICHE: ${{ github.event.inputs.niche || 'Facts' }}
           YOUTUBE_LANGUAGE: ${{ github.event.inputs.language || 'English' }}
           YOUTUBE_VOICE: ${{ github.event.inputs.voice || 'en-US-GuyNeural' }}
         run: |
